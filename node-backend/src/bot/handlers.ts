@@ -9,12 +9,23 @@ import {
 import {
   createNote, getNotes,
   createTodo, getTodos, completeTodo, hoursElapsed,
-  ensureDefaultNotebook,
+  ensureDefaultNotebook, getNotebooks,
 } from "../services/notesAndTodos";
 import { awardXP, buildXPMessage } from "../services/gamification";
 import { config } from "../config";
 
 const userId = config.defaultUserId;
+
+// ── Notebook session state ────────────────────────────────────────────────────
+// Keyed by Telegram chat ID (string). Cleared after each completed action.
+type NoteSession =
+  | { step: "pick_notebook_for_add" }
+  | { step: "enter_note"; notebookId: string; notebookName: string }
+  | { step: "pick_notebook_for_view" };
+
+const noteSessions = new Map<string, NoteSession>();
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
 
 const DIFFICULTY_EMOJI: Record<string, string> = {
   EASY: "🟢", MEDIUM: "🟡", HARD: "🔴",
@@ -33,6 +44,12 @@ function formatZAR(n: number): string {
   return `R${Math.abs(n).toLocaleString("en-ZA", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
 }
 
+function getChatId(ctx: Context): string {
+  return String(ctx.chat?.id ?? "unknown");
+}
+
+// ── Main dispatch ─────────────────────────────────────────────────────────────
+
 export async function handleParsed(ctx: Context, parsed: ParsedMessage) {
   console.log(`[HANDLER] intent=${parsed.intent} userId=${userId}`);
 
@@ -41,6 +58,71 @@ export async function handleParsed(ctx: Context, parsed: ParsedMessage) {
     return;
   }
 
+  const chatId = getChatId(ctx);
+  const session = noteSessions.get(chatId);
+
+  // ── Intercept raw text for active notebook sessions ───────────────────────
+  if (session) {
+    const raw = (ctx.message?.text ?? "").trim();
+
+    // Allow "cancel" to bail out of any step
+    if (raw.toLowerCase() === "cancel") {
+      noteSessions.delete(chatId);
+      await ctx.reply("❌ Cancelled.", { parse_mode: "Markdown" });
+      return;
+    }
+
+    if (session.step === "pick_notebook_for_add" || session.step === "pick_notebook_for_view") {
+      const idx = parseInt(raw, 10);
+      if (!isNaN(idx) && idx >= 1) {
+        try {
+          const notebooks = await getNotebooks(userId);
+          const nb = notebooks[idx - 1];
+          if (!nb) {
+            await ctx.reply(`Please enter a number between 1 and ${notebooks.length}.`);
+            return;
+          }
+          if (session.step === "pick_notebook_for_add") {
+            noteSessions.set(chatId, { step: "enter_note", notebookId: nb.id, notebookName: nb.name });
+            await ctx.reply(
+              `📓 *${nb.emoji ?? "📓"} ${nb.name}*\n\nType your note now, or _cancel_ to abort.`,
+              { parse_mode: "Markdown" }
+            );
+          } else {
+            noteSessions.delete(chatId);
+            await showNotebookNotes(ctx, nb.id, nb.name, nb.emoji);
+          }
+        } catch (err: any) {
+          console.error("[HANDLER] notebook pick error:", err?.message);
+          noteSessions.delete(chatId);
+          await ctx.reply("❌ Something went wrong. Try again.");
+        }
+        return;
+      }
+      // Non-numeric input while waiting for selection
+      await ctx.reply("Please reply with a notebook number, or _cancel_ to abort.", { parse_mode: "Markdown" });
+      return;
+    }
+
+    if (session.step === "enter_note") {
+      const content = raw;
+      try {
+        await createNote(userId, content, session.notebookId);
+        noteSessions.delete(chatId);
+        await ctx.reply(
+          `📝 Saved to *${session.notebookName}*:\n"${content}"\n\nType *notes* to view or add more.`,
+          { parse_mode: "Markdown" }
+        );
+      } catch (err: any) {
+        console.error("[HANDLER] addNote error:", err?.message);
+        noteSessions.delete(chatId);
+        await ctx.reply("❌ Couldn't save that note. Try again.");
+      }
+      return;
+    }
+  }
+
+  // ── Normal intent dispatch ────────────────────────────────────────────────
   switch (parsed.intent) {
     case "LOG_EXPENSE":     return handleLogExpense(ctx, parsed);
     case "LOG_INCOME":      return handleLogIncome(ctx, parsed);
@@ -63,6 +145,107 @@ export async function handleParsed(ctx: Context, parsed: ParsedMessage) {
       await ctx.reply(parsed.replyText || "Type *help* to see commands.", { parse_mode: "Markdown" });
   }
 }
+
+// ── Notebook helpers ──────────────────────────────────────────────────────────
+
+async function sendNotebookList(ctx: Context, sessionStep: "pick_notebook_for_add" | "pick_notebook_for_view") {
+  const chatId = getChatId(ctx);
+  try {
+    const notebooks = await getNotebooks(userId);
+    if (!notebooks.length) {
+      await ctx.reply("You have no notebooks yet. One will be created automatically when you add a note.");
+      return;
+    }
+    const lines = notebooks.map((nb: any, i: number) =>
+      `${i + 1}. ${nb.emoji ?? "📓"} *${nb.name}* (${nb._count?.notes ?? 0} notes)`
+    );
+    const prompt = sessionStep === "pick_notebook_for_add"
+      ? "Which notebook do you want to add to?"
+      : "Which notebook do you want to view?";
+    noteSessions.set(chatId, { step: sessionStep });
+    await ctx.reply(
+      `📚 *Your Notebooks*\n\n${lines.join("\n")}\n\n${prompt}\nReply with a number, or _cancel_.`,
+      { parse_mode: "Markdown" }
+    );
+  } catch (err: any) {
+    console.error("[HANDLER] listNotebooks error:", err?.message);
+    await ctx.reply("❌ Couldn't fetch notebooks.");
+  }
+}
+
+async function showNotebookNotes(ctx: Context, notebookId: string, name: string, emoji?: string | null) {
+  try {
+    const notes = await getNotes(userId, notebookId);
+    if (!notes.length) {
+      await ctx.reply(
+        `📓 *${emoji ?? "📓"} ${name}* is empty.\n\nType *note: your text* to add a note here, or *notes* to pick a notebook.`,
+        { parse_mode: "Markdown" }
+      );
+      return;
+    }
+    const lines = notes.slice(0, 10).map((n: any, i: number) =>
+      `${i + 1}. ${n.content}\n   _${new Date(n.createdAt).toLocaleDateString("en-ZA")}_`
+    );
+    await ctx.reply(
+      `📓 *${emoji ?? "📓"} ${name}* (${notes.length} notes)\n\n${lines.join("\n\n")}` +
+      (notes.length > 10 ? `\n\n_+${notes.length - 10} more — view all on the dashboard_` : ""),
+      { parse_mode: "Markdown" }
+    );
+  } catch (err: any) {
+    console.error("[HANDLER] showNotebookNotes error:", err?.message);
+    await ctx.reply("❌ Couldn't fetch notes.");
+  }
+}
+
+// ── Notes handlers ────────────────────────────────────────────────────────────
+
+// "note: buy milk" → skip notebook picker, save to General
+async function handleAddNote(ctx: Context, parsed: ParsedMessage) {
+  if (!parsed.noteContent) {
+    // No content — show notebook picker so user can choose and then type
+    await sendNotebookList(ctx, "pick_notebook_for_add");
+    return;
+  }
+  try {
+    const notebookId = await ensureDefaultNotebook(userId);
+    await createNote(userId, parsed.noteContent, notebookId);
+    await ctx.reply(
+      `📝 Noted in *General*: "${parsed.noteContent}"\n\nType *notes* to browse notebooks.`,
+      { parse_mode: "Markdown" }
+    );
+  } catch (err: any) {
+    console.error("[HANDLER] addNote error:", err?.message);
+    await ctx.reply("❌ Couldn't save that note.");
+  }
+}
+
+// "notes" → show notebook list with add/view options
+async function handleQueryNotes(ctx: Context) {
+  const chatId = getChatId(ctx);
+  try {
+    const notebooks = await getNotebooks(userId);
+    if (!notebooks.length) {
+      await ctx.reply(
+        `You have no notebooks yet.\n\nTry: *note: buy milk* to add your first note.`,
+        { parse_mode: "Markdown" }
+      );
+      return;
+    }
+    const lines = notebooks.map((nb: any, i: number) =>
+      `${i + 1}. ${nb.emoji ?? "📓"} *${nb.name}* — ${nb._count?.notes ?? 0} notes`
+    );
+    noteSessions.set(chatId, { step: "pick_notebook_for_view" });
+    await ctx.reply(
+      `📚 *Your Notebooks*\n\n${lines.join("\n")}\n\nReply with a number to view that notebook's notes.\nOr type *add* to add a note.\nOr _cancel_ to go back.`,
+      { parse_mode: "Markdown" }
+    );
+  } catch (err: any) {
+    console.error("[HANDLER] queryNotes error:", err?.message);
+    await ctx.reply("❌ Couldn't fetch notebooks.");
+  }
+}
+
+// ── Finance handlers ──────────────────────────────────────────────────────────
 
 async function handleLogExpense(ctx: Context, parsed: ParsedMessage) {
   if (!parsed.amount || !parsed.merchant) {
@@ -283,44 +466,6 @@ async function handleClaimGoalXp(ctx: Context, parsed: ParsedMessage) {
   }
 }
 
-// ── Notes ─────────────────────────────────────────────────────────────────────
-
-async function handleAddNote(ctx: Context, parsed: ParsedMessage) {
-  if (!parsed.noteContent) {
-    await ctx.reply("What should I note down?\nTry: *note: buy milk*", { parse_mode: "Markdown" });
-    return;
-  }
-  try {
-    const notebookId = await ensureDefaultNotebook(userId);
-    await createNote(userId, parsed.noteContent, notebookId);
-    await ctx.reply(`📝 Noted: "${parsed.noteContent}"\n\nView all your notes anytime on the dashboard.`, { parse_mode: "Markdown" });
-  } catch (err: any) {
-    console.error("[HANDLER] addNote error:", err?.message);
-    await ctx.reply("❌ Couldn't save that note.");
-  }
-}
-
-async function handleQueryNotes(ctx: Context) {
-  try {
-    const notes = await getNotes(userId);
-    if (!notes.length) {
-      await ctx.reply("No notes yet.\nTry: *note: buy milk*", { parse_mode: "Markdown" });
-      return;
-    }
-    const lines = notes.slice(0, 10).map((n: any, i: number) =>
-      `${i + 1}. ${n.content}\n   _${new Date(n.createdAt).toLocaleDateString("en-ZA")}_`
-    );
-    await ctx.reply(
-      `📝 *Your notes* (${notes.length} total)\n\n${lines.join("\n\n")}` +
-      (notes.length > 10 ? `\n\n_+${notes.length - 10} more — view all on the dashboard_` : ""),
-      { parse_mode: "Markdown" }
-    );
-  } catch (err: any) {
-    console.error("[HANDLER] queryNotes error:", err?.message);
-    await ctx.reply("❌ Couldn't fetch notes.");
-  }
-}
-
 // ── Todos ─────────────────────────────────────────────────────────────────────
 
 async function handleAddTodo(ctx: Context, parsed: ParsedMessage) {
@@ -384,31 +529,30 @@ async function handleDoneTodo(ctx: Context, parsed: ParsedMessage) {
   }
 }
 
+// ── Help ──────────────────────────────────────────────────────────────────────
+
 async function handleHelp(ctx: Context) {
   await ctx.reply(
     `*MonoxBot Commands*\n\n` +
     `💰 *Expenses*\n` +
     `  log R250 Woolworths\n` +
-    `  spent R150 Uber\n` +
-    `  paid R500 doctor\n\n` +
+    `  spent R150 Uber\n\n` +
     `💵 *Income*\n` +
-    `  income R5000 salary\n` +
-    `  received R3000 freelance\n\n` +
+    `  income R5000 salary\n\n` +
     `💎 *Net Worth*\n` +
     `  set net worth R50000\n` +
     `  net worth\n\n` +
     `🎯 *Goals*\n` +
     `  save R1000 easy\n` +
-    `  save R5000 medium by December\n` +
-    `  save R10000 hard by August\n` +
+    `  save R10000 hard by December\n` +
     `  show goals\n\n` +
     `📅 *Daily Goals*\n` +
     `  daily\n` +
     `  done gym · done code · done meditation · done reading\n\n` +
-    `📝 *Notes* (kept forever, manage on dashboard)\n` +
-    `  note: buy milk\n` +
-    `  notes\n\n` +
-    `📋 *Todos* (reminders at +10h/+15h/+22h, deleted at +24h)\n` +
+    `📝 *Notes*\n` +
+    `  notes → pick a notebook → view notes\n` +
+    `  note: buy milk → saves to General instantly\n\n` +
+    `📋 *Todos* (auto-deleted after 24h)\n` +
     `  todo: finish report\n` +
     `  todos\n` +
     `  done todo 1\n\n` +
@@ -416,8 +560,7 @@ async function handleHelp(ctx: Context) {
     `  signals\n` +
     `  check EURUSD\n\n` +
     `📊 *Stats*\n` +
-    `  spending\n` +
-    `  budget`,
+    `  spending · budget`,
     { parse_mode: "Markdown" }
   );
 }
