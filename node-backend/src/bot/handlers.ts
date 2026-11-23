@@ -19,6 +19,7 @@ const userId = config.defaultUserId;
 // ── Notebook session state ────────────────────────────────────────────────────
 // Keyed by Telegram chat ID (string). Cleared after each completed action.
 type NoteSession =
+  | { step: "pick_action" }
   | { step: "pick_notebook_for_add" }
   | { step: "enter_note"; notebookId: string; notebookName: string }
   | { step: "pick_notebook_for_view" };
@@ -72,6 +73,22 @@ export async function handleParsed(ctx: Context, parsed: ParsedMessage) {
       return;
     }
 
+    // Step 1: user picks add or view
+    if (session.step === "pick_action") {
+      if (raw === "1") {
+        await sendNotebookList(ctx, "pick_notebook_for_add");
+      } else if (raw === "2") {
+        await sendNotebookList(ctx, "pick_notebook_for_view");
+      } else {
+        await ctx.reply(
+          "Reply *1* to add a note or *2* to view notes, or _cancel_.",
+          { parse_mode: "Markdown" }
+        );
+      }
+      return;
+    }
+
+    // Step 2: user picks a notebook number
     if (session.step === "pick_notebook_for_add" || session.step === "pick_notebook_for_view") {
       const idx = parseInt(raw, 10);
       if (!isNaN(idx) && idx >= 1) {
@@ -104,6 +121,7 @@ export async function handleParsed(ctx: Context, parsed: ParsedMessage) {
       return;
     }
 
+    // Step 3: user types the note content
     if (session.step === "enter_note") {
       const content = raw;
       try {
@@ -153,7 +171,18 @@ async function sendNotebookList(ctx: Context, sessionStep: "pick_notebook_for_ad
   try {
     const notebooks = await getNotebooks(userId);
     if (!notebooks.length) {
-      await ctx.reply("You have no notebooks yet. One will be created automatically when you add a note.");
+      // No notebooks yet — if adding, go straight to creating a note in General
+      if (sessionStep === "pick_notebook_for_add") {
+        const notebookId = await ensureDefaultNotebook(userId);
+        noteSessions.set(chatId, { step: "enter_note", notebookId, notebookName: "General" });
+        await ctx.reply(
+          `📓 *General* (created for you)\n\nType your note now, or _cancel_ to abort.`,
+          { parse_mode: "Markdown" }
+        );
+      } else {
+        noteSessions.delete(chatId);
+        await ctx.reply("You have no notebooks yet.\n\nTry: *note: buy milk* to add your first note.");
+      }
       return;
     }
     const lines = notebooks.map((nb: any, i: number) =>
@@ -178,7 +207,7 @@ async function showNotebookNotes(ctx: Context, notebookId: string, name: string,
     const notes = await getNotes(userId, notebookId);
     if (!notes.length) {
       await ctx.reply(
-        `📓 *${emoji ?? "📓"} ${name}* is empty.\n\nType *note: your text* to add a note here, or *notes* to pick a notebook.`,
+        `📓 *${emoji ?? "📓"} ${name}* is empty.\n\nType *notes* → *1* to add a note here.`,
         { parse_mode: "Markdown" }
       );
       return;
@@ -199,12 +228,11 @@ async function showNotebookNotes(ctx: Context, notebookId: string, name: string,
 
 // ── Notes handlers ────────────────────────────────────────────────────────────
 
-// "note: buy milk" → skip notebook picker, save to General
+// "note: buy milk" → skip notebook picker, save to General instantly
 async function handleAddNote(ctx: Context, parsed: ParsedMessage) {
   if (!parsed.noteContent) {
-    // No content — show notebook picker so user can choose and then type
-    await sendNotebookList(ctx, "pick_notebook_for_add");
-    return;
+    // No content after "note:" — treat same as "notes"
+    return handleQueryNotes(ctx);
   }
   try {
     const notebookId = await ensureDefaultNotebook(userId);
@@ -219,29 +247,18 @@ async function handleAddNote(ctx: Context, parsed: ParsedMessage) {
   }
 }
 
-// "notes" → show notebook list with add/view options
+// "notes" → ask: add (1) or view (2)
 async function handleQueryNotes(ctx: Context) {
   const chatId = getChatId(ctx);
   try {
-    const notebooks = await getNotebooks(userId);
-    if (!notebooks.length) {
-      await ctx.reply(
-        `You have no notebooks yet.\n\nTry: *note: buy milk* to add your first note.`,
-        { parse_mode: "Markdown" }
-      );
-      return;
-    }
-    const lines = notebooks.map((nb: any, i: number) =>
-      `${i + 1}. ${nb.emoji ?? "📓"} *${nb.name}* — ${nb._count?.notes ?? 0} notes`
-    );
-    noteSessions.set(chatId, { step: "pick_notebook_for_view" });
+    noteSessions.set(chatId, { step: "pick_action" });
     await ctx.reply(
-      `📚 *Your Notebooks*\n\n${lines.join("\n")}\n\nReply with a number to view that notebook's notes.\nOr type *add* to add a note.\nOr _cancel_ to go back.`,
+      `📚 *Notes*\n\nWhat do you want to do?\n\n*1* — Add a note\n*2* — View notes\n\n_cancel_ to go back.`,
       { parse_mode: "Markdown" }
     );
   } catch (err: any) {
     console.error("[HANDLER] queryNotes error:", err?.message);
-    await ctx.reply("❌ Couldn't fetch notebooks.");
+    await ctx.reply("❌ Couldn't open notes.");
   }
 }
 
@@ -550,7 +567,7 @@ async function handleHelp(ctx: Context) {
     `  daily\n` +
     `  done gym · done code · done meditation · done reading\n\n` +
     `📝 *Notes*\n` +
-    `  notes → pick a notebook → view notes\n` +
+    `  notes → 1 add or 2 view → pick notebook\n` +
     `  note: buy milk → saves to General instantly\n\n` +
     `📋 *Todos* (auto-deleted after 24h)\n` +
     `  todo: finish report\n` +

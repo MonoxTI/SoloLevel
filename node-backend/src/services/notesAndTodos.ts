@@ -3,7 +3,7 @@ import { prisma } from "../db/prisma";
 // ── Notebooks ─────────────────────────────────────────────────────────────────
 
 export async function createNotebook(userId: string, name: string, description?: string, emoji = "📓") {
-  return prisma.notebook.create({ data: { userId, name, description, emoji } });
+  return prisma.notebook.create({ data: { userId, name, emoji } });
 }
 
 export async function getNotebooks(userId: string) {
@@ -76,13 +76,13 @@ export async function createTodo(userId: string, content: string) {
 
 export async function getTodos(userId: string, includeCompleted = false) {
   return prisma.todo.findMany({
-    where: includeCompleted ? { userId } : { userId, completed: false },
+    where: includeCompleted ? { userId } : { userId, done: false },
     orderBy: { createdAt: "asc" },
   });
 }
 
 export async function completeTodo(todoId: string) {
-  return prisma.todo.update({ where: { id: todoId }, data: { completed: true } });
+  return prisma.todo.update({ where: { id: todoId }, data: { done: true } });
 }
 
 export async function deleteTodo(todoId: string) {

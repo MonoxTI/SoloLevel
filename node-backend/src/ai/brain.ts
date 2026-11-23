@@ -128,7 +128,7 @@ export function parseMessage(text: string): ParsedMessage {
 
   // ── Notes ─────────────────────────────────────────────────────────────────
   // "note: buy milk", "note buy milk", "remember: call mom"
-  const noteMatch = raw.match(/^(note|remember)\s*[:\-]?\s*(.+)/i);
+  const noteMatch = raw.match(/^(note|remember)\s*[:\-]\s*(.+)/i);
   if (noteMatch && noteMatch[2]?.trim()) {
     return { intent: "ADD_NOTE", noteContent: noteMatch[2].trim(), replyText: "" };
   }

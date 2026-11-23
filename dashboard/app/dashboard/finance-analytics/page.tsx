@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 
-const BASE    = "http://100.105.161.30:8000";
+const BASE    = "http://localhost:8000";
 const USER_ID = "c2888153-9809-46f5-840a-35bc1c0bd2a8";
 
 async function apiFetch<T>(path: string): Promise<T> {
@@ -136,7 +136,7 @@ export default function FinanceAnalyticsPage() {
     try {
       const [cats, ins] = await Promise.all([
         apiFetch<CategorySummary[]>(`/transactions/summary?user_id=${USER_ID}&month=${new Date().getMonth() + 1}&year=${new Date().getFullYear()}`),
-        apiFetch<Insight[]>(`/insights?user_id=${USER_ID}&limit=10`).catch(() => []),
+        apiFetch<Insight[]>(`/insights/${USER_ID}?unread_only=false`).catch(() => []),
       ]);
       setCategories(cats);
       setInsights(ins);

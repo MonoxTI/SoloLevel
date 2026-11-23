@@ -15,21 +15,19 @@ model User {
   streak       Int           @default(0)
   lastActive   DateTime?
   createdAt    DateTime      @default(now())
-  transactions Transaction[]
   goals        Goal[]
-  notebooks    Notebook[]
-  todos        Todo[]
+  transactions Transaction[]
 }
 
 model Transaction {
-  id         String   @id @default(uuid())
-  userId     String
-  amount     Float
-  category   String
-  merchant   String?
-  note       String?
-  date       DateTime @default(now())
-  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id       String   @id @default(uuid())
+  userId   String
+  amount   Float
+  category String
+  merchant String?
+  note     String?
+  date     DateTime @default(now())
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
   @@index([date])
@@ -70,46 +68,132 @@ model Trade {
   @@index([symbol])
 }
 
-model Notebook {
-  id          String   @id @default(uuid())
-  userId      String
-  name        String
-  description String?
-  emoji       String   @default("📓")
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  notes       Note[]
-
-  @@index([userId])
+model daily_goal_definitions {
+  id       String  @id @db.VarChar
+  user_id  String  @db.VarChar
+  goal_key String  @unique @db.VarChar
+  title    String  @db.VarChar
+  xp_gain  Int
+  xp_loss  Int
+  active   Boolean
+  users    users   @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
 }
 
-model Note {
-  id         String   @id @default(uuid())
-  userId     String
-  notebookId String
-  content    String
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
-  notebook   Notebook @relation(fields: [notebookId], references: [id], onDelete: Cascade)
-
-  @@index([notebookId])
-  @@index([userId])
+model daily_goal_logs {
+  id         String   @id @db.VarChar
+  user_id    String   @db.VarChar
+  goal_key   String   @db.VarChar
+  goal_title String   @db.VarChar
+  date       DateTime @db.Date
+  completed  Boolean
+  xp_change  Int
+  logged_at  DateTime @db.Timestamp(6)
+  skipped    Boolean  @default(false)
+  users      users    @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
 }
 
-model Todo {
-  id          String   @id @default(uuid())
-  userId      String
-  content     String
-  completed   Boolean  @default(false)
-  reminded10h Boolean  @default(false)
-  reminded15h Boolean  @default(false)
-  reminded22h Boolean  @default(false)
-  createdAt   DateTime @default(now())
-  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+model goals {
+  id            String    @id @db.VarChar
+  user_id       String    @db.VarChar
+  title         String    @db.VarChar
+  description   String?
+  type          goaltype
+  target_value  Float
+  current_value Float
+  deadline      DateTime? @db.Timestamp(6)
+  xp_reward     Int
+  completed     Boolean
+  created_at    DateTime  @db.Timestamp(6)
+  updated_at    DateTime  @db.Timestamp(6)
+  difficulty    String    @default("MEDIUM") @db.VarChar(6)
+  users         users     @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
 
-  @@index([userId])
-  @@index([createdAt])
+model insights {
+  id           String   @id @db.VarChar
+  user_id      String   @db.VarChar
+  type         String   @db.VarChar
+  severity     String   @db.VarChar
+  category     String?  @db.VarChar
+  title        String   @db.VarChar
+  body         String
+  value        Float?
+  confidence   Float?
+  read         Boolean
+  generated_at DateTime @db.Timestamp(6)
+}
+
+model net_worth_snapshots {
+  id                 String   @id @db.VarChar
+  user_id            String   @db.VarChar
+  base_value         Float
+  current_value      Float
+  yearly_budget_goal Float
+  saved_this_year    Float
+  last_updated       DateTime @db.Timestamp(6)
+  created_at         DateTime @db.Timestamp(6)
+  users              users    @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model portfolio_trades {
+  id            String    @id @db.VarChar
+  user_id       String    @db.VarChar
+  symbol        String    @db.VarChar
+  side          String    @db.VarChar
+  quantity      Float
+  entry_price   Float
+  current_price Float
+  exit_price    Float?
+  status        String    @db.VarChar
+  pnl           Float
+  is_paper      Boolean
+  notes         String?
+  opened_at     DateTime  @db.Timestamp(6)
+  closed_at     DateTime? @db.Timestamp(6)
+  users         users     @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model trades {
+  id          String      @id @db.VarChar
+  user_id     String      @db.VarChar
+  symbol      String      @db.VarChar
+  side        tradeside
+  quantity    Float
+  entry_price Float
+  exit_price  Float?
+  status      tradestatus
+  pnl         Float?
+  opened_at   DateTime    @db.Timestamp(6)
+  closed_at   DateTime?   @db.Timestamp(6)
+  users       users       @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model transactions {
+  id       String   @id @db.VarChar
+  user_id  String   @db.VarChar
+  amount   Float
+  category String   @db.VarChar
+  merchant String?  @db.VarChar
+  note     String?
+  date     DateTime @db.Timestamp(6)
+  users    users    @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model users {
+  id                     String                   @id @db.VarChar
+  name                   String                   @db.VarChar
+  xp                     Int
+  level                  Int
+  streak                 Int
+  last_active            DateTime?                @db.Timestamp(6)
+  created_at             DateTime                 @db.Timestamp(6)
+  daily_goal_definitions daily_goal_definitions[]
+  daily_goal_logs        daily_goal_logs[]
+  goals                  goals[]
+  net_worth_snapshots    net_worth_snapshots[]
+  portfolio_trades       portfolio_trades[]
+  trades                 trades[]
+  transactions           transactions[]
 }
 
 enum GoalType {
@@ -128,4 +212,62 @@ enum TradeSide {
 enum TradeStatus {
   OPEN
   CLOSED
+}
+
+enum difficulty {
+  EASY
+  MEDIUM
+  HARD
+}
+
+enum goaltype {
+  SAVINGS
+  SPENDING_LIMIT
+  NET_WORTH
+  TRADE_TARGET
+  CUSTOM
+}
+
+enum tradeside {
+  BUY
+  SELL
+}
+
+enum tradestatus {
+  OPEN
+  CLOSED
+}
+
+model Notebook {
+  id        String   @id @default(uuid())
+  userId    String
+  name      String
+  emoji     String   @default("📓")
+  createdAt DateTime @default(now())
+  notes     Note[]
+
+  @@index([userId])
+}
+
+model Note {
+  id         String   @id @default(uuid())
+  userId     String
+  notebookId String
+  content    String
+  createdAt  DateTime @default(now())
+  notebook   Notebook @relation(fields: [notebookId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([notebookId])
+}
+
+model Todo {
+  id        String    @id @default(uuid())
+  userId    String
+  content   String
+  done      Boolean   @default(false)
+  dueAt     DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
 }

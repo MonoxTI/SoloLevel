@@ -36,7 +36,7 @@ async def get_db():
 async def init_db():
     """Create all tables. Run once on startup."""
     async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
+        await conn.run_sync(Base.metadata.create_all, checkfirst=True)
         await conn.execute(text(
             "ALTER TABLE goals ADD COLUMN IF NOT EXISTS "
             "difficulty VARCHAR(6) NOT NULL DEFAULT 'MEDIUM'"

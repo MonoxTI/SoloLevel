@@ -11,7 +11,7 @@ import { sendTelegramMessage } from "../webhooks/notify";
  * even if this job is delayed or the process restarts mid-cycle.
  */
 export async function runTodoReminderCycle() {
-  const todos = await prisma.todo.findMany({ where: { completed: false } });
+  const todos = await prisma.todo.findMany({ where: { done: false } });
 
   for (const todo of todos) {
     const hours = hoursElapsed(todo.createdAt);
