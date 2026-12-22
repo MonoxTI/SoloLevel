@@ -11,6 +11,7 @@ import app.models  # noqa: F401
 from app.routers import (
     goals, net_worth, transactions, users, daily_goals,
     finance, trading, forex, insights, forex_debug, notes_todos,
+    businesses,
 )
 from app.routers import deriv as deriv_router           # ← NEW
 from app.services.deriv.client import get_manager       # ← NEW
@@ -94,6 +95,7 @@ app.include_router(forex.router)
 app.include_router(insights.router)
 app.include_router(forex_debug.router)
 app.include_router(notes_todos.router)
+app.include_router(businesses.router)
 app.include_router(deriv_router.router)   # ← NEW
 
 

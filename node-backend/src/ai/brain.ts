@@ -15,6 +15,7 @@ export type Intent =
   | "ADD_TODO"
   | "QUERY_TODOS"
   | "DONE_TODO"
+  | "QUERY_BUSINESSES"
   | "HELP"
   | "UNKNOWN";
 
@@ -71,7 +72,7 @@ const DAILY_KEYS: [string[], string][] = [
   [["read", "book", "reading"], "read_book"],
   [["gym", "workout", "exercise", "train", "training"], "gym"],
   [["code", "coding", "programming", "dev", "develop"], "practice_code"],
-  [["meditate", "meditation", "quiet"], "meditate"],
+  [["meditate", "meditation", "quiet"], "Quiet"],
 ];
 
 function parseDailyKey(text: string): string | undefined {
@@ -149,6 +150,11 @@ export function parseMessage(text: string): ParsedMessage {
   const doneTodoMatch = raw.match(/^(done|complete|finish|finished)\s+todo\s+(\d+)/i);
   if (doneTodoMatch) {
     return { intent: "DONE_TODO", todoIndex: parseInt(doneTodoMatch[2]), replyText: "" };
+  }
+
+  // ── Businesses ────────────────────────────────────────────────────────────
+  if (["/businesses", "businesses", "business", "my businesses", "show businesses", "view businesses", "list businesses"].includes(lower)) {
+    return { intent: "QUERY_BUSINESSES", replyText: "" };
   }
 
   // ── Goals shortcuts ───────────────────────────────────────────────────────

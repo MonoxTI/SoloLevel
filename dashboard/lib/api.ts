@@ -19,6 +19,44 @@ async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
   return res.json();
 }
 
+// ── Businesses ────────────────────────────────────────────────────────────────
+export interface Business {
+  id: string;
+  name: string;
+  details: string;
+  monthly_amount: number;
+  employee: string;
+  tasks: { id: string; title: string; done: boolean }[];
+}
+
+export type BusinessInput = Omit<Business, "id" | "tasks"> & { tasks: string[] };
+
+export async function getBusinesses(userId = USER_ID): Promise<Business[]> {
+  return apiFetch(`/businesses/?user_id=${userId}`);
+}
+
+export async function saveBusiness(body: BusinessInput, id: string | null, userId = USER_ID): Promise<Business> {
+  return apiFetch(`/businesses/${id ?? ""}?user_id=${userId}`, {
+    method: id ? "PUT" : "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export async function setBusinessTaskDone(
+  businessId: string, taskId: string, done: boolean, userId = USER_ID
+): Promise<Business> {
+  return apiFetch(`/businesses/${businessId}/tasks/${taskId}?user_id=${userId}`, {
+    method: "PATCH",
+    body: JSON.stringify({ done }),
+  });
+}
+
+export async function deleteBusiness(id: string, userId = USER_ID): Promise<void> {
+  // 204 has no body, so this can't go through apiFetch
+  const res = await fetch(`${BASE}/businesses/${id}?user_id=${userId}`, { method: "DELETE" });
+  if (!res.ok) throw new Error(`API error ${res.status}`);
+}
+
 // ── Users ─────────────────────────────────────────────────────────────────────
 export async function getUser(userId = USER_ID): Promise<User> {
   return apiFetch(`/users/${userId}`);
@@ -96,10 +134,9 @@ export async function completeDailyGoal(goalKey: string, userId = USER_ID) {
 }
 
 export async function createDailyGoal(title: string, userId = USER_ID): Promise<DailyGoal> {
-  const key = "custom_" + title.toLowerCase().replace(/\s+/g, "_").replace(/[^a-z0-9_]/g, "");
   return apiFetch<DailyGoal>("/daily-goals/", {
     method: "POST",
-    body: JSON.stringify({ user_id: userId, key, label: title }),
+    body: JSON.stringify({ user_id: userId, title }),
   });
 }
 

@@ -5,6 +5,7 @@ const NAV = [
   { href: "/dashboard/overview",  label: "Overview",  icon: "◈" },
   { href: "/dashboard/goals",     label: "Goals",     icon: "◎" },
   { href: "/dashboard/spending",  label: "Spending",  icon: "◱" },
+  { href: "/dashboard/businesses", label: "Businesses", icon: "▣" },
   { href: "/dashboard/notes",     label: "Notes",     icon: "✎" },
   { href: "/dashboard/trading", label: "Trading",    icon: "◬" },
   { href: "/dashboard/finance-analytics", label: "Analytics",  icon: "◭" },

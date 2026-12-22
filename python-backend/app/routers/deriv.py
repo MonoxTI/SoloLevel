@@ -84,7 +84,7 @@ async def deriv_status():
 
 
 @router.get("/balance")
-async def deriv_balance(account: str = Query("demo", enum=["real", "demo"])):
+async def deriv_balance(account: str = Query("demo", json_schema_extra={"enum": ["real", "demo"]})):
     """Balance for one account."""
     # Try DerivManager first
     mgr = get_manager()
@@ -133,7 +133,7 @@ async def deriv_positions():
 
 @router.get("/history")
 async def deriv_history(
-    account: str = Query("demo", enum=["real", "demo"]),
+    account: str = Query("demo", json_schema_extra={"enum": ["real", "demo"]}),
     limit:   int = Query(25, ge=1, le=100),
 ):
     """Trade history (closed contracts)."""
@@ -217,7 +217,7 @@ async def deriv_summary():
 # ── New multi-account endpoints (DerivManager) ────────────────────────────────
 
 @router.get("/portfolio")
-async def deriv_portfolio(account: str = Query("demo", enum=["real", "demo"])):
+async def deriv_portfolio(account: str = Query("demo", json_schema_extra={"enum": ["real", "demo"]})):
     """Open positions for a specific account."""
     client = _manager_client(account)
     contracts = await client.get_portfolio()
@@ -226,8 +226,8 @@ async def deriv_portfolio(account: str = Query("demo", enum=["real", "demo"])):
 
 @router.get("/scan")
 async def deriv_scan(
-    account: str = Query("demo", enum=["real", "demo"]),
-    market:  str = Query("all",  enum=["all", "synthetic", "commodities"]),
+    account: str = Query("demo", json_schema_extra={"enum": ["real", "demo"]}),
+    market:  str = Query("all",  json_schema_extra={"enum": ["all", "synthetic", "commodities"]}),
 ):
     """Signal scan on all instruments (or filtered by market). Used by dashboard."""
     client = _manager_client(account)
@@ -246,7 +246,7 @@ async def deriv_scan(
 @router.get("/scan/{symbol}")
 async def deriv_scan_symbol(
     symbol:  str,
-    account: str = Query("demo", enum=["real", "demo"]),
+    account: str = Query("demo", json_schema_extra={"enum": ["real", "demo"]}),
 ):
     """Signal analysis for a single symbol."""
     client = _manager_client(account)
@@ -257,8 +257,8 @@ async def deriv_scan_symbol(
 @router.get("/symbols")
 async def deriv_symbols(
     market:  str = Query("synthetic_index",
-                         enum=["synthetic_index", "forex", "commodities", "cryptocurrency"]),
-    account: str = Query("demo", enum=["real", "demo"]),
+                         json_schema_extra={"enum": ["synthetic_index", "forex", "commodities", "cryptocurrency"]}),
+    account: str = Query("demo", json_schema_extra={"enum": ["real", "demo"]}),
 ):
     client = _manager_client(account)
     symbols = await client.get_active_symbols(market)
@@ -326,7 +326,7 @@ async def deriv_close_trade(contract_id: int, req: CloseRequest):
 @router.get("/contract/{contract_id}")
 async def deriv_contract_details(
     contract_id: int,
-    account:     str = Query("demo", enum=["real", "demo"]),
+    account:     str = Query("demo", json_schema_extra={"enum": ["real", "demo"]}),
 ):
     client = _manager_client(account)
     details = await client.get_contract_details(contract_id)

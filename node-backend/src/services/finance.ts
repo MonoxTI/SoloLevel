@@ -137,3 +137,10 @@ export async function createNote(params: {
   });
   return data;
 }
+// ── Businesses ────────────────────────────────────────────────────────────────
+export async function getBusinesses(userId: string): Promise<
+  { name: string; monthly_amount: number; employee: string }[]
+> {
+  const { data } = await api.get("/businesses/", { params: { user_id: userId } });
+  return data;
+}

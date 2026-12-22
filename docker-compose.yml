@@ -55,6 +55,9 @@ services:
   sololevel-frontend:
     build:
       context: ./dashboard
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
+        NEXT_PUBLIC_DEFAULT_USER_ID: ${NEXT_PUBLIC_DEFAULT_USER_ID}
     container_name: sololevel-frontend
     restart: unless-stopped
     env_file: .env

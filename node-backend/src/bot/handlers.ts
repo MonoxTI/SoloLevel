@@ -4,7 +4,7 @@ import {
   logTransaction, getGoals, createGoal, getSpendingSummary,
   getDailyStatus, completeDailyGoal, completeGoalByTitle,
   setNetWorth, getNetWorth, logIncome,
-  getTradingSignal,
+  getTradingSignal, getBusinesses,
 } from "../services/finance";
 import {
   createNote, getNotes,
@@ -158,6 +158,7 @@ export async function handleParsed(ctx: Context, parsed: ParsedMessage) {
     case "ADD_TODO":        return handleAddTodo(ctx, parsed);
     case "QUERY_TODOS":     return handleQueryTodos(ctx);
     case "DONE_TODO":       return handleDoneTodo(ctx, parsed);
+    case "QUERY_BUSINESSES": return handleQueryBusinesses(ctx);
     case "HELP":            return handleHelp(ctx);
     default:
       await ctx.reply(parsed.replyText || "Type *help* to see commands.", { parse_mode: "Markdown" });
@@ -546,6 +547,27 @@ async function handleDoneTodo(ctx: Context, parsed: ParsedMessage) {
   }
 }
 
+// ── Businesses ────────────────────────────────────────────────────────────────
+
+async function handleQueryBusinesses(ctx: Context) {
+  try {
+    const businesses = await getBusinesses(userId);
+    if (!businesses.length) {
+      await ctx.reply("No businesses yet. Add them on the dashboard.");
+      return;
+    }
+    const lines = businesses.map((b) => {
+      const amount = b.monthly_amount.toLocaleString("en-ZA", { maximumFractionDigits: 2 });
+      return `${b.name}\nR${amount} · ${b.employee || "Unassigned"}`;
+    });
+    // Plain text: names containing _ or * would break Telegram Markdown
+    await ctx.reply(lines.join("\n\n"));
+  } catch (err: any) {
+    console.error("[HANDLER] queryBusinesses error:", err?.message);
+    await ctx.reply("❌ Couldn't fetch businesses. Is the Python API running?");
+  }
+}
+
 // ── Help ──────────────────────────────────────────────────────────────────────
 
 async function handleHelp(ctx: Context) {
@@ -566,6 +588,8 @@ async function handleHelp(ctx: Context) {
     `📅 *Daily Goals*\n` +
     `  daily\n` +
     `  done gym · done code · done meditation · done reading\n\n` +
+    `🏢 *Businesses*\n` +
+    `  businesses\n\n` +
     `📝 *Notes*\n` +
     `  notes → 1 add or 2 view → pick notebook\n` +
     `  note: buy milk → saves to General instantly\n\n` +
